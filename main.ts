@@ -502,6 +502,18 @@ function solveCube(cube) {
   let spent = 0;
   let stop = false;
 
+  // Move-ordering scratch for phase 1: one slot per depth, holding the
+  // candidate moves sorted by the child's phase-1 distance. Trying the
+  // most distance-reducing moves first finds good solutions earlier, so
+  // bestLen tightens sooner and the rest of the search prunes harder.
+  const ORD_N = 18;
+  const ORD_DEPTHS = MAX_LENGTH + 2;
+  const ordD = new Int8Array(ORD_DEPTHS * ORD_N);
+  const ordM = new Int8Array(ORD_DEPTHS * ORD_N);
+  const ordF = new Int16Array(ORD_DEPTHS * ORD_N);
+  const ordT = new Int16Array(ORD_DEPTHS * ORD_N);
+  const ordS = new Int16Array(ORD_DEPTHS * ORD_N);
+
   const dist1 = (flip, twist, slice) => {
     const a = T.sliceFlip[flip * N_SLICE + slice];
     const b = T.sliceTwist[twist * N_SLICE + slice];
@@ -560,27 +572,48 @@ function solveCube(cube) {
     }
   }
 
-  function phase1(depth, togo, flip, twist, slice, lastFace) {
+  function phase1(depth, togo, flip, twist, slice, lastFace, d) {
     if (++spent > NODE_BUDGET) { stop = true; return; }
     if (togo === 0) {
-      if (dist1(flip, twist, slice) === 0 && (depth === 0 || !IN_MOVES2[path[depth - 1]])) startPhase2(depth);
+      if (d === 0 && (depth === 0 || !IN_MOVES2[path[depth - 1]])) startPhase2(depth);
       return;
     }
-    if (dist1(flip, twist, slice) > togo) return;
+    if (d > togo) return;
     const moves = NEXT1[lastFace];
+    const base = depth * ORD_N;
+    let n = 0;
     for (let k = 0; k < moves.length; k++) {
       const m = moves[k];
+      const cf = T.flip[flip * 18 + m];
+      const ct = T.twist[twist * 18 + m];
+      const cs = T.sliceMove[slice * 18 + m];
+      const cd = dist1(cf, ct, cs);
+      if (cd > togo - 1) continue;
+      let j = n;
+      while (j > 0 && ordD[base + j - 1] > cd) {
+        ordD[base + j] = ordD[base + j - 1];
+        ordM[base + j] = ordM[base + j - 1];
+        ordF[base + j] = ordF[base + j - 1];
+        ordT[base + j] = ordT[base + j - 1];
+        ordS[base + j] = ordS[base + j - 1];
+        j--;
+      }
+      ordD[base + j] = cd;
+      ordM[base + j] = m;
+      ordF[base + j] = cf;
+      ordT[base + j] = ct;
+      ordS[base + j] = cs;
+      n++;
+    }
+    for (let k = 0; k < n; k++) {
+      const m = ordM[base + k];
       path[depth] = m;
-      phase1(depth + 1, togo - 1,
-        T.flip[flip * 18 + m],
-        T.twist[twist * 18 + m],
-        T.sliceMove[slice * 18 + m],
-        (m / 3) | 0);
+      phase1(depth + 1, togo - 1, ordF[base + k], ordT[base + k], ordS[base + k], (m / 3) | 0, ordD[base + k]);
       if (stop) return;
     }
   }
 
-  for (let d1 = 0; d1 < bestLen && !stop; d1++) phase1(0, d1, flip0, twist0, slice0, 6);
+  for (let d1 = 0; d1 < bestLen && !stop; d1++) phase1(0, d1, flip0, twist0, slice0, 6, dist1(flip0, twist0, slice0));
   return best;
 }
 
