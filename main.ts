@@ -413,6 +413,15 @@ function buildTables() {
     const twist = (i / N_SLICE) | 0;
     return T.twist[twist * 18 + m] * N_SLICE + T.sliceMove[slice * 18 + m];
   });
+  // The third pairwise phase-1 table: the fewest moves taking the corner
+  // twist and the edge flip jointly to zero. It catches the interaction the
+  // other two tables miss (a move fixing the twist can break the flip), so
+  // the phase-1 bound is the maximum of all three.
+  T.twistFlip = pruningTable(N_TWIST * N_FLIP, ALL, (i, m) => {
+    const flip = i % N_FLIP;
+    const twist = (i / N_FLIP) | 0;
+    return T.twist[twist * 18 + m] * N_FLIP + T.flip[flip * 18 + m];
+  });
   // In the subgroup the slice edges sit in the slice, so the slice coordinate
   // is the order alone (0..23) and the full FRtoBR value is that order.
   T.sliceURtoDFParity = pruningTable(N_SLICE2 * N_URTODF * 2, MOVES2, (i, m) => {
@@ -465,7 +474,7 @@ for (let last = 0; last <= 6; last++) {
 }
 
 /** Search nodes spent on one cube: the whole budget, never the clock. */
-const NODE_BUDGET = 10000000;
+const NODE_BUDGET = 30000000;
 /** The longest solution the search accepts. */
 const MAX_LENGTH = 22;
 
@@ -496,7 +505,8 @@ function solveCube(cube) {
   const dist1 = (flip, twist, slice) => {
     const a = T.sliceFlip[flip * N_SLICE + slice];
     const b = T.sliceTwist[twist * N_SLICE + slice];
-    return a > b ? a : b;
+    const c = T.twistFlip[twist * N_FLIP + flip];
+    return a > b ? (a > c ? a : c) : (b > c ? b : c);
   };
   const dist2 = (urtodf, urftodlf, slice24, parity) => {
     const a = T.sliceURtoDFParity[(urtodf * N_SLICE2 + slice24) * 2 + parity];
