@@ -474,7 +474,7 @@ for (let last = 0; last <= 6; last++) {
 }
 
 /** Search nodes spent on one cube: the whole budget, never the clock. */
-const NODE_BUDGET = 15000000;
+const NODE_BUDGET = 20000000;
 /** The longest solution the search accepts. */
 const MAX_LENGTH = 22;
 
